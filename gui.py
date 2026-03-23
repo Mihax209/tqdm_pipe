@@ -16,9 +16,9 @@ class App(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("tqdm Progress Monitor")
-        self.resizable(False, False)
+        self.resizable(True, False)
         self.buttons = self._build_buttons()
-        self.bar, self.bar_vars = self._build_progress_bar()
+        self._progress_bar, self.bar_vars = self._build_progress_bar()
 
     # ── widget builders ───────────────────────────────────────────────────────
 
@@ -38,25 +38,25 @@ class App(tk.Tk):
                     for k in ("desc", "progress", "rate", "elapsed", "eta", "status")}
         bar_vars["status"].set("Idle")
 
-        row = tk.Frame(self)
-        row.pack(side="top", padx=12, pady=(0, 14), fill="x")
+        progress_bar_frame = tk.Frame(self)
+        progress_bar_frame.pack(side="top", padx=12, pady=(0, 14), fill="x")
 
         # left of bar ── desc · progress
-        tk.Label(row, textvariable=bar_vars["desc"],     width=12, anchor="e").pack(side="left")
-        tk.Label(row, textvariable=bar_vars["progress"], width=14, anchor="e").pack(side="left", padx=(4, 0))
+        tk.Label(progress_bar_frame, textvariable=bar_vars["desc"],     width=12, anchor="e").pack(side="left")
+        tk.Label(progress_bar_frame, textvariable=bar_vars["progress"], width=14, anchor="e").pack(side="left", padx=(4, 0))
 
-        _sep(row)
+        _sep(progress_bar_frame)
 
-        bar = ttk.Progressbar(row, length=200, maximum=100, mode="determinate")
-        bar.pack(side="left")
+        bar = ttk.Progressbar(progress_bar_frame, length=200, maximum=100, mode="determinate")
+        bar.pack(side="left", fill="x", expand=True)
 
-        _sep(row)
+        _sep(progress_bar_frame)
 
         # right of bar ── rate · elapsed · eta · status
-        tk.Label(row, textvariable=bar_vars["rate"],    width=14, anchor="w").pack(side="left")
-        tk.Label(row, textvariable=bar_vars["elapsed"], width=7,  anchor="w").pack(side="left")
-        tk.Label(row, textvariable=bar_vars["eta"],     width=10, anchor="w").pack(side="left")
-        tk.Label(row, textvariable=bar_vars["status"],  width=9,  anchor="w").pack(side="left")
+        tk.Label(progress_bar_frame, textvariable=bar_vars["rate"],    width=14, anchor="w").pack(side="left")
+        tk.Label(progress_bar_frame, textvariable=bar_vars["elapsed"], width=7,  anchor="w").pack(side="left")
+        tk.Label(progress_bar_frame, textvariable=bar_vars["eta"],     width=10, anchor="w").pack(side="left")
+        tk.Label(progress_bar_frame, textvariable=bar_vars["status"],  width=9,  anchor="w").pack(side="left")
 
         return bar, bar_vars
 
@@ -64,7 +64,7 @@ class App(tk.Tk):
 
     def _update_bar(self, msg: ProgressUpdate) -> None:
         pct = (msg.n / msg.total * 100) if msg.total else 0
-        self.bar["value"] = pct
+        self._progress_bar["value"] = pct
         self.bar_vars["desc"].set(msg.desc)
         self.bar_vars["progress"].set(f"{msg.n}/{msg.total} ({pct:.0f}%)")
         self.bar_vars["rate"].set(f"{msg.rate:.2f} {msg.unit}/s" if msg.rate else "—")
@@ -73,7 +73,7 @@ class App(tk.Tk):
         self.bar_vars["status"].set("Running…")
 
     def _reset_bar(self) -> None:
-        self.bar["value"] = 0
+        self._progress_bar["value"] = 0
         for v in self.bar_vars.values():
             v.set("—")
         self.bar_vars["status"].set("Idle")
