@@ -18,7 +18,7 @@ class ProgressUpdate:
     postfix: Optional[dict]
 
 
-def run_command(queue):
+def _patch_tqdm(queue):
     import tqdm as tqdm_module
 
     _orig = tqdm_module.tqdm
@@ -47,7 +47,12 @@ def run_command(queue):
     tqdm_module.tqdm = QueueTqdm
     tqdm_module.std.tqdm = QueueTqdm
 
-    from main import cli
+    from main import cli  # imported here — after the patch, so main picks up QueueTqdm
+    return cli
+
+
+def run_command(queue):
+    cli = _patch_tqdm(queue)
 
     CliRunner().invoke(cli, ["process"])
     queue.put(None)  # signals the listener that no more messages are coming,
