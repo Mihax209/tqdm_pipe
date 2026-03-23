@@ -1,8 +1,8 @@
 import io
 import threading
+from typing import Optional
 from dataclasses import dataclass
 from multiprocessing import Process, Queue
-from typing import Optional
 from click.testing import CliRunner
 
 
@@ -10,15 +10,15 @@ from click.testing import CliRunner
 class ProgressUpdate:
     desc: str
     n: int
-    total: Optional[int]
+    total: int | None
     elapsed: float
-    rate: Optional[float]
-    eta: Optional[float]   # seconds remaining, computed as (total - n) / rate
+    rate: float | None
+    eta: float | None   # seconds remaining, computed as (total - n) / rate
     unit: str
-    postfix: Optional[dict]
+    postfix: dict | None
 
 
-def _patch_tqdm(queue):
+def _patch_tqdm(queue: Queue[Optional[ProgressUpdate]]):
     import tqdm as tqdm_module
 
     _orig = tqdm_module.tqdm
@@ -31,7 +31,7 @@ def _patch_tqdm(queue):
         def display(self, msg=None, pos=None):
             fd = self.format_dict
             n, total, rate = fd['n'], fd.get('total'), fd.get('rate')
-            eta = (total - n) / rate if rate and total else None
+            eta: float | None = (total - n) / rate if rate and total else None
             queue.put(ProgressUpdate(
                 desc=fd.get('prefix') or '',
                 n=n,
@@ -51,7 +51,7 @@ def _patch_tqdm(queue):
     return cli
 
 
-def run_command(queue):
+def run_command(queue: Queue[Optional[ProgressUpdate]]) -> None:
     cli = _patch_tqdm(queue)
 
     CliRunner().invoke(cli, ["process"])
@@ -59,12 +59,12 @@ def run_command(queue):
                      # so it can exit its while-loop cleanly instead of blocking on queue.get() forever
 
 
-def watch(process):
+def watch(process: Process) -> None:
     process.join()
     print(f"\n[watcher] Process finished (pid={process.pid})")
 
 
-def progress_listener(queue):
+def progress_listener(queue: Queue[Optional[ProgressUpdate]]) -> None:
     while True:
         msg = queue.get()
         if msg is None:
@@ -76,7 +76,7 @@ def progress_listener(queue):
 
 
 if __name__ == "__main__":
-    q = Queue()
+    q: Queue[Optional[ProgressUpdate]] = Queue()
 
     p = Process(target=run_command, args=(q,))
     p.start()
