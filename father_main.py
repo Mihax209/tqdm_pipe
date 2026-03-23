@@ -1,46 +1,53 @@
+import io
 import threading
+from dataclasses import dataclass
 from multiprocessing import Process, Queue
+from typing import Optional
 from click.testing import CliRunner
 
 
-class QueueStream:
-    """File-like object that forwards tqdm writes to a multiprocessing Queue."""
-    def __init__(self, queue):       # queue is the shared multiprocessing.Queue
-        self._queue = queue
-
-    def write(self, s):
-        if s:
-            self._queue.put(s)
-
-    def flush(self):
-        pass
-
-    def isatty(self):
-        return True  # tqdm only sends writes on every update if it thinks it's a TTY;
-                     # returning False would make it skip intermediate updates and only
-                     # write the final completed bar — defeating the real-time streaming
+@dataclass
+class ProgressUpdate:
+    desc: str
+    n: int
+    total: Optional[int]
+    elapsed: float
+    rate: Optional[float]
+    unit: str
+    postfix: Optional[dict]
 
 
-def run_command(queue):              # queue passed from __main__ via Process(args=(q,))
+def run_command(queue):
     import tqdm as tqdm_module
 
     _orig = tqdm_module.tqdm
 
     class QueueTqdm(_orig):
         def __init__(self, *args, **kwargs):
-            kwargs['file'] = QueueStream(queue)   # queue captured from run_command scope
+            kwargs['file'] = io.StringIO()    # absorb any stray writes from close()
             super().__init__(*args, **kwargs)
 
-    tqdm_module.tqdm = QueueTqdm          # patch tqdm.tqdm
-    tqdm_module.std.tqdm = QueueTqdm      # patch tqdm.std.tqdm (used internally)
+        def display(self, msg=None, pos=None):
+            fd = self.format_dict
+            queue.put(ProgressUpdate(
+                desc=fd.get('prefix') or '',
+                n=fd['n'],
+                total=fd.get('total'),
+                elapsed=fd.get('elapsed', 0.0),
+                rate=fd.get('rate'),
+                unit=fd.get('unit', 'it'),
+                postfix=fd.get('postfix'),
+            ))
+            # do NOT call super() — no text output wanted
 
-    from main import cli                  # imported here so it picks up patched tqdm
+    tqdm_module.tqdm = QueueTqdm
+    tqdm_module.std.tqdm = QueueTqdm
 
-    result = CliRunner().invoke(cli, ["process"])
-    if result.output:
-        print(result.output)
-    print(f"Exit code: {result.exit_code}")
-    queue.put(None)                       # sentinel: no more messages
+    from main import cli
+
+    CliRunner().invoke(cli, ["process"])
+    queue.put(None)  # signals the listener that no more messages are coming,
+                     # so it can exit its while-loop cleanly instead of blocking on queue.get() forever
 
 
 def watch(process):
@@ -48,16 +55,18 @@ def watch(process):
     print(f"\n[watcher] Process finished (pid={process.pid})")
 
 
-def progress_listener(queue):            # queue passed from __main__ via Thread(args=(q,))
+def progress_listener(queue):
     while True:
         msg = queue.get()
         if msg is None:
             break
-        print(f"[father] {msg}", end='', flush=True)
+        pct = f"{msg.n / msg.total * 100:.1f}%" if msg.total else str(msg.n)
+        rate = f"{msg.rate:.2f} {msg.unit}/s" if msg.rate else "?"
+        print(f"[father] {msg.desc}: {pct} ({msg.n}/{msg.total}) | {rate} | {msg.elapsed:.1f}s elapsed")
 
 
 if __name__ == "__main__":
-    q = Queue()                          # created here, shared by both Process and Thread
+    q = Queue()
 
     p = Process(target=run_command, args=(q,))
     p.start()
