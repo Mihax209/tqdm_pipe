@@ -1,5 +1,6 @@
 import io
 import threading
+from collections.abc import Callable
 from typing import Optional
 from dataclasses import dataclass
 from multiprocessing import Process, Queue
@@ -59,34 +60,25 @@ def run_command(queue: Queue[Optional[ProgressUpdate]], command: str = "process"
                      # so it can exit its while-loop cleanly instead of blocking on queue.get() forever
 
 
-def watch(process: Process) -> None:
-    process.join()
-    print(f"\n[watcher] Process finished (pid={process.pid})")
-
-
-def progress_listener(queue: Queue[Optional[ProgressUpdate]]) -> None:
+def progress_listener(
+    queue: Queue[Optional[ProgressUpdate]],
+    on_update: Callable[[ProgressUpdate], None],
+    on_done: Callable[[], None],
+) -> None:
     while True:
-        msg = queue.get()
+        msg = queue.get()              # blocking — no polling needed
         if msg is None:
+            on_done()
             break
-        percent = f"{msg.n / msg.total * 100:.1f}%" if msg.total else str(msg.n)
-        rate = f"{msg.rate:.2f} {msg.unit}/s" if msg.rate else "?"
-        eta = f"{msg.eta:.1f}s" if msg.eta is not None else "?"
-        print(f"[father] {msg.desc}: {percent} ({msg.n}/{msg.total}) | {rate} | elapsed: {msg.elapsed:.1f}s | eta: {eta}")
+        on_update(msg)
 
 
-if __name__ == "__main__":
+def launch_command(
+    command: str,
+    on_update: Callable[[ProgressUpdate], None],
+    on_done: Callable[[], None],
+) -> None:
     q: Queue[Optional[ProgressUpdate]] = Queue()
 
-    p = Process(target=run_command, args=(q,))
-    p.start()
-    print(f"Spawned process (pid={p.pid}), main thread is free.\n")
-
-    listener = threading.Thread(target=progress_listener, args=(q,), daemon=True)
-    listener.start()
-
-    watcher = threading.Thread(target=watch, args=(p,), daemon=True)
-    watcher.start()
-
-    watcher.join()
-    listener.join()
+    Process(target=run_command, args=(q, command)).start()
+    threading.Thread(target=progress_listener, args=(q, on_update, on_done), daemon=True).start()
