@@ -51,10 +51,10 @@ def _patch_tqdm(queue: Queue[Optional[ProgressUpdate]]):
     return cli
 
 
-def run_command(queue: Queue[Optional[ProgressUpdate]]) -> None:
+def run_command(queue: Queue[Optional[ProgressUpdate]], command: str = "process") -> None:
     cli = _patch_tqdm(queue)
 
-    CliRunner().invoke(cli, ["process"])
+    CliRunner().invoke(cli, [command])
     queue.put(None)  # signals the listener that no more messages are coming,
                      # so it can exit its while-loop cleanly instead of blocking on queue.get() forever
 
@@ -69,10 +69,10 @@ def progress_listener(queue: Queue[Optional[ProgressUpdate]]) -> None:
         msg = queue.get()
         if msg is None:
             break
-        pct = f"{msg.n / msg.total * 100:.1f}%" if msg.total else str(msg.n)
+        percent = f"{msg.n / msg.total * 100:.1f}%" if msg.total else str(msg.n)
         rate = f"{msg.rate:.2f} {msg.unit}/s" if msg.rate else "?"
         eta = f"{msg.eta:.1f}s" if msg.eta is not None else "?"
-        print(f"[father] {msg.desc}: {pct} ({msg.n}/{msg.total}) | {rate} | elapsed: {msg.elapsed:.1f}s | eta: {eta}")
+        print(f"[father] {msg.desc}: {percent} ({msg.n}/{msg.total}) | {rate} | elapsed: {msg.elapsed:.1f}s | eta: {eta}")
 
 
 if __name__ == "__main__":
