@@ -13,6 +13,7 @@ class ProgressUpdate:
     total: Optional[int]
     elapsed: float
     rate: Optional[float]
+    eta: Optional[float]   # seconds remaining, computed as (total - n) / rate
     unit: str
     postfix: Optional[dict]
 
@@ -29,12 +30,15 @@ def run_command(queue):
 
         def display(self, msg=None, pos=None):
             fd = self.format_dict
+            n, total, rate = fd['n'], fd.get('total'), fd.get('rate')
+            eta = (total - n) / rate if rate and total else None
             queue.put(ProgressUpdate(
                 desc=fd.get('prefix') or '',
-                n=fd['n'],
-                total=fd.get('total'),
+                n=n,
+                total=total,
                 elapsed=fd.get('elapsed', 0.0),
-                rate=fd.get('rate'),
+                rate=rate,
+                eta=eta,
                 unit=fd.get('unit', 'it'),
                 postfix=fd.get('postfix'),
             ))
@@ -62,7 +66,8 @@ def progress_listener(queue):
             break
         pct = f"{msg.n / msg.total * 100:.1f}%" if msg.total else str(msg.n)
         rate = f"{msg.rate:.2f} {msg.unit}/s" if msg.rate else "?"
-        print(f"[father] {msg.desc}: {pct} ({msg.n}/{msg.total}) | {rate} | {msg.elapsed:.1f}s elapsed")
+        eta = f"{msg.eta:.1f}s" if msg.eta is not None else "?"
+        print(f"[father] {msg.desc}: {pct} ({msg.n}/{msg.total}) | {rate} | elapsed: {msg.elapsed:.1f}s | eta: {eta}")
 
 
 if __name__ == "__main__":
